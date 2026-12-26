@@ -1,16 +1,8 @@
 import "lite-youtube-embed/src/lite-yt-embed.css";
-import "lite-youtube-embed/src/lite-yt-embed";
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
 
-interface VideoItem {
-  videoId: string;
-  title: string;
-  description?: string;
-  publishedAt?: string;
-  thumbnailUrl?: string;
-  url?: string;
-}
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { videosQuery } from "@/lib/public-content";
 
 const formatDate = (isoDate?: string) => {
   if (!isoDate) {
@@ -18,6 +10,7 @@ const formatDate = (isoDate?: string) => {
   }
 
   return new Date(isoDate).toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -25,27 +18,11 @@ const formatDate = (isoDate?: string) => {
 };
 
 const VideoGallery = () => {
-  const [latestVideos, setLatestVideos] = useState<VideoItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: latestVideos = [], isPending: loading } = useQuery(videosQuery);
   const youtubeChannelUrl = "https://www.youtube.com/@JupiterFinance8654";
 
   useEffect(() => {
-    const fetchVideos = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("videos")
-          .select("*")
-          .order("publishedAt", { ascending: false })
-          .limit(4);
-        if (error) throw error;
-        setLatestVideos(data || []);
-      } catch (error) {
-        console.error("Error fetching videos:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchVideos();
+    if (!import.meta.env.SSR) void import("lite-youtube-embed/src/lite-yt-embed");
   }, []);
 
   return (

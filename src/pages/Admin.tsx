@@ -57,12 +57,8 @@ const Admin = () => {
   
   const [unlockPassword, setUnlockPassword] = useState("");
   const [unlockError, setUnlockError] = useState("");
-  const [isUnlocked, setIsUnlocked] = useState(() => {
-    if (typeof window === "undefined") {
-      return false;
-    }
-    return window.sessionStorage.getItem(ADMIN_SESSION_KEY) === "true";
-  });
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
   
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<Status>({ type: "idle", message: "" });
@@ -78,9 +74,12 @@ const Admin = () => {
   const [jobFilter, setJobFilter] = useState<"pending" | "hired" | "rejected">("pending");
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
+    setIsUnlocked(window.sessionStorage.getItem(ADMIN_SESSION_KEY) === "true");
+    setSessionReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!sessionReady) return;
 
     if (isUnlocked) {
       window.sessionStorage.setItem(ADMIN_SESSION_KEY, "true");
@@ -90,7 +89,7 @@ const Admin = () => {
     }
 
     window.sessionStorage.removeItem(ADMIN_SESSION_KEY);
-  }, [isUnlocked]);
+  }, [isUnlocked, sessionReady]);
 
   const fetchJobApplications = async () => {
     setIsLoadingJobs(true);

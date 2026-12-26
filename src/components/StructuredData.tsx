@@ -1,15 +1,7 @@
 import { Helmet } from "react-helmet-async";
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
 
-interface VideoItem {
-  videoId: string;
-  title: string;
-  description?: string;
-  publishedAt?: string;
-  thumbnailUrl?: string;
-  url?: string;
-}
+import { useQuery } from "@tanstack/react-query";
+import { videosQuery, scriptJson } from "@/lib/public-content";
 
 interface FaqItem {
   question: string;
@@ -24,27 +16,9 @@ interface StructuredDataProps {
 }
 
 const StructuredData = ({ location, serviceType, customFaqs, breadcrumbItems }: StructuredDataProps) => {
-  const [latestVideos, setLatestVideos] = useState<VideoItem[]>([]);
+  const { data: latestVideos = [] } = useQuery(videosQuery);
   const siteUrl = "https://jupiterfastfinance.com";
   const serviceAreas = ["Mulund", "Mumbai", "Thane", "Bhandup", "Ghatkopar", "Powai", "Navi Mumbai", "Central Mumbai"];
-
-  useEffect(() => {
-    const fetchVideos = async () => {
-      try {
-        const { data } = await supabase
-          .from("videos")
-          .select("*")
-          .order("publishedAt", { ascending: false })
-          .limit(4);
-        if (data) {
-          setLatestVideos(data);
-        }
-      } catch (error) {
-        console.error("Error fetching videos for schema:", error);
-      }
-    };
-    fetchVideos();
-  }, []);
 
   const organizationSchema = {
     "@context": "https://schema.org",
@@ -199,12 +173,12 @@ const StructuredData = ({ location, serviceType, customFaqs, breadcrumbItems }: 
 
   return (
     <Helmet>
-      <script type="application/ld+json">{JSON.stringify(organizationSchema)}</script>
-      <script type="application/ld+json">{JSON.stringify(financialServiceSchema)}</script>
-      <script type="application/ld+json">{JSON.stringify(websiteSchema)}</script>
-      <script type="application/ld+json">{JSON.stringify(videoGraph)}</script>
-      <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
-      {breadcrumbSchema && <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>}
+      <script type="application/ld+json">{scriptJson(organizationSchema)}</script>
+      <script type="application/ld+json">{scriptJson(financialServiceSchema)}</script>
+      <script type="application/ld+json">{scriptJson(websiteSchema)}</script>
+      <script type="application/ld+json">{scriptJson(videoGraph)}</script>
+      <script type="application/ld+json">{scriptJson(faqSchema)}</script>
+      {breadcrumbSchema && <script type="application/ld+json">{scriptJson(breadcrumbSchema)}</script>}
     </Helmet>
   );
 };

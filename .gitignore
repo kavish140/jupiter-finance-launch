@@ -37,3 +37,6 @@ dist-ssr
 Thumbs.db
 
 
+
+.wrangler/
+.dev.vars*

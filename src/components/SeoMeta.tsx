@@ -3,7 +3,7 @@ import { Helmet } from "react-helmet-async";
 interface SeoMetaProps {
   title: string;
   description: string;
-  keywords: string;
+  keywords?: string;
   canonicalUrl: string;
   robots?: string;
   ogType?: "website" | "article";
@@ -25,7 +25,7 @@ const SeoMeta = ({
     <Helmet>
       <title>{title}</title>
       <meta name="description" content={description} />
-      <meta name="keywords" content={keywords} />
+      {keywords && <meta name="keywords" content={keywords} />}
       <meta name="robots" content={robots} />
       <meta name="author" content="Jupiter Finance" />
       <meta name="publisher" content="Jupiter Finance" />

@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { CalendarDays, ArrowRight } from "lucide-react";
@@ -6,20 +5,13 @@ import Footer from "@/components/Footer";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import MobileStickyCTA from "@/components/MobileStickyCTA";
 import SeoMeta from "@/components/SeoMeta";
-import { supabase } from "@/lib/supabase";
-
-interface PostItem {
-  id: string;
-  slug: string;
-  title: string;
-  excerpt?: string;
-  category?: string;
-  publishedAt?: string;
-}
+import { useQuery } from "@tanstack/react-query";
+import { postsQuery } from "@/lib/public-content";
 
 const formatDate = (isoDate?: string) => {
   if (!isoDate) return "Recent";
   return new Date(isoDate).toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -34,26 +26,7 @@ const categoryColors: Record<string, string> = {
 };
 
 const Blog = () => {
-  const [allPosts, setAllPosts] = useState<PostItem[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchPosts = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("posts")
-          .select("*")
-          .order("publishedAt", { ascending: false });
-        if (error) throw error;
-        setAllPosts(data || []);
-      } catch (error) {
-        console.error("Error fetching posts:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPosts();
-  }, []);
+  const { data: allPosts = [], isPending: loading } = useQuery(postsQuery());
 
   const featured = allPosts[0];
   const rest = allPosts.slice(1);

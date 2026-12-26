@@ -1,208 +1,31 @@
-# Deployment Guide
+# Cloudflare Pages SSR
 
-This document provides instructions for deploying the Jupiter Finance Launch site to various platforms.
+The `ssr` branch renders HTML per request with React and React Router in a Pages advanced-mode Worker. Vite builds the browser assets and the standalone `dist/_worker.js`. The Worker embeds the hashed HTML template, renders route metadata, and passes only public query results to React for hydration. Static assets bypass rendering via the generated `dist/_routes.json`.
 
-## GitHub Pages
+## Local development
 
-### Prerequisites
-- GitHub repository with settings configured
+Use Node 24 and the repository's installed dependencies. Run `npm run dev` for browser-only Vite hot reload. To run the actual Pages application, run `npm run build` followed by `npm run preview` and visit http://127.0.0.1:8788. Rebuild after source changes.
 
-### Steps
+## Configuration
 
-1. Update `vite.config.ts` if deploying to a subdirectory:
-```typescript
-export default defineConfig({
-  base: '/repository-name/', // If deploying to github.com/user/repo
-  // ... rest of config
-});
-```
+Keep the website's existing **public build settings** in the build environment or an ignored local environment file.
 
-2. Create a GitHub Actions workflow at `.github/workflows/deploy.yml`:
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` supply anonymous access to public posts and videos. These must refer to the same Jupiter project in both builds.
+- `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID` and `VITE_EMAILJS_PUBLIC_KEY` configure the existing browser forms.
 
-```yaml
-name: Deploy to GitHub Pages
+Do not put server keys or real passwords into Vite variables. Public values are compiled into the browser. No database migration or change to Supabase permissions is part of this branch.
 
-on:
-  push:
-    branches:
-      - main
+The admin page renders locked with a private, no-store response. The existing browser session is restored after hydration. The inherited password check and sessionStorage flag are client-side UI controls. In the existing implementation, if no UI password is configured, any nonempty entry unlocks the page. Review actual Supabase access policies before production rollout. The Worker never reads applicant records or serializes admin data.
 
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      
-      - uses: actions/setup-node@v3
-        with:
-          node-version: '18'
-          cache: 'npm'
-      
-      - run: npm ci
-      - run: npm run build
-      
-      - uses: peaceiris/actions-gh-pages@v3
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./dist
-```
+## Local verification
 
-3. Enable GitHub Pages in repository settings:
-   - Go to Settings → Pages
-   - Set source to "GitHub Actions"
+1. Run `npm run typecheck` and `npm test`.
+2. Run `npm run build -- --fixture` to make a local-only build. Keep `npm run preview` running in one terminal.
+3. Run `npm run test:ssr` in another terminal. It serves fake public data on loopback port 9834, verifies response HTML and SEO, then exercises hydration, forms and admin sessions in Chromium. Email requests are intercepted.
+4. Stop the preview. Rebuild with real public build settings before publishing. Never deploy the fixture build.
 
-## Vercel
+## Branch preview
 
-### Steps
+Build from the repository root with `npm run build`. The publish directory is `dist`. For the existing direct-upload Pages project, a preview can be uploaded with `npx wrangler@4 pages deploy dist --project-name jupiterfastfinance --branch ssr` after verifying the project production branch is still `main`. GitHub Pages cannot execute this Worker. Do not publish this output through the legacy static deployment workflow. Keep the production branch and domain unchanged until a separate cutover.
 
-1. Connect your GitHub repository to Vercel
-2. Vercel will auto-detect Vite configuration
-3. Deploy with one click or automatic on push
-
-### Environment Variables
-Set in Vercel dashboard if needed:
-```
-VITE_API_URL=https://api.example.com
-```
-
-## Netlify
-
-### Steps
-
-1. Connect your GitHub repository to Netlify
-2. Build settings:
-   - Build command: `npm run build`
-   - Publish directory: `dist`
-
-3. Deploy
-
-### Netlify Configuration
-Create `netlify.toml`:
-```toml
-[build]
-  command = "npm run build"
-  publish = "dist"
-
-[build.environment]
-  NODE_VERSION = "18"
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
-```
-
-## AWS Amplify
-
-### Steps
-
-1. Connect GitHub repository to AWS Amplify
-2. Configure build settings:
-   - Build command: `npm run build`
-   - Publish directory: `dist`
-3. Deploy and configure custom domain
-
-## Docker Deployment
-
-### Dockerfile
-
-```dockerfile
-# Build stage
-FROM node:18-alpine as build
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY . .
-RUN npm run build
-
-# Production stage
-FROM node:18-alpine
-WORKDIR /app
-RUN npm install -g serve
-COPY --from=build /app/dist ./dist
-EXPOSE 3000
-CMD ["serve", "-s", "dist", "-l", "3000"]
-```
-
-### Build and Run
-
-```bash
-docker build -t jupiter-finance-launch .
-docker run -p 3000:3000 jupiter-finance-launch
-```
-
-## Environment Variables
-
-Create `.env.local` for development (not committed):
-```
-VITE_API_URL=http://localhost:3000/api
-VITE_APP_NAME=Jupiter Finance
-```
-
-For production, set these in your deployment platform's environment settings.
-
-## Performance Checklist
-
-Before deploying to production:
-
-- [ ] Run `npm run build` and check for warnings
-- [ ] Run `npm run lint` and fix any issues
-- [ ] Test the production build locally: `npm run preview`
-- [ ] Check bundle size in build output
-- [ ] Test on mobile devices
-- [ ] Run Lighthouse audit
-- [ ] Verify all links and forms work
-- [ ] Check SSL certificate (HTTPS)
-
-## Monitoring
-
-### Tools
-
-- **Sentry** - Error tracking
-- **LogRocket** - Session replay and debugging
-- **Google Analytics** - Traffic analytics
-- **Lighthouse** - Performance monitoring
-
-### Setup Example (Sentry)
-
-```typescript
-// src/main.tsx
-import * as Sentry from "@sentry/react";
-
-if (import.meta.env.PROD) {
-  Sentry.init({
-    dsn: import.meta.env.VITE_SENTRY_DSN,
-    environment: import.meta.env.MODE,
-  });
-}
-```
-
-## Rollback Procedure
-
-### GitHub Pages
-- Revert the commit and push
-
-### Vercel/Netlify
-- Use the deployment history to rollback to previous version
-
-### Manual Rollback
-```bash
-git revert <commit-hash>
-git push origin main
-```
-
-## Performance Targets
-
-- Lighthouse Score: 90+
-- First Contentful Paint: < 1.5s
-- Time to Interactive: < 3.5s
-- Cumulative Layout Shift: < 0.1
-
-## Support
-
-For deployment issues:
-1. Check deployment platform logs
-2. Run local production build: `npm run build && npm run preview`
-3. Check environment variables
-4. Verify all dependencies are installed
-
+Check direct links, the dynamic sitemap, a published article, the original forms and an authorized admin session on preview. Published posts are queried at request time. A missing article redirects to the blog. Unknown paths return 404, and article database outages return a temporary 503.

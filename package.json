@@ -8,11 +8,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/prerender.js",
+    "build": "node scripts/build-ssr.mjs",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "preview": "vite preview",
+    "preview": "npx --yes wrangler@4 pages dev dist --compatibility-date=2025-09-01 --ip 127.0.0.1 --port 8788",
     "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "test:ssr": "node scripts/check-ssr.mjs",
     "test:watch": "vitest",
     "analyze": "vite build --mode analyze"
   },

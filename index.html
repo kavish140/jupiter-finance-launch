@@ -3,12 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Jupiter Finance | Loans in Mulund, Mumbai & Nearby Areas</title>
     <link rel="icon" type="image/png" href="/favicon.png" />
-    <meta name="description" content="Jupiter Finance helps customers in Mulund, Mumbai, Thane, and nearby suburbs with home loans, loan against property, loan against mutual funds, mutual fund SIP planning, and health insurance support." />
-    <meta name="author" content="Jupiter Finance" />
     <meta name="theme-color" content="#2563eb" />
-    <link rel="canonical" href="https://jupiterfastfinance.com" />
 
     <!-- Google Analytics 4 -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q20HP6PWEZ"></script>
@@ -39,37 +35,11 @@
     <link rel="preconnect" href="https://www.youtube.com" />
     <link rel="preconnect" href="https://i.ytimg.com" />
 
-    <!-- Open Graph for social sharing -->
-    <meta property="og:title" content="Jupiter Finance | Loans in Mulund, Mumbai & Nearby Areas" />
-    <meta property="og:description" content="Trusted financial guidance for home loans, loan against property, mutual funds, and health insurance across Mulund, Mumbai, and nearby suburbs." />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://jupiterfastfinance.com" />
-    <meta property="og:site_name" content="Jupiter Finance" />
-    <meta property="og:image" content="https://jupiterfastfinance.com/og-jupiter-fast-finance.jpg" />
-
-    <!-- Twitter Card -->
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Jupiter Finance | Loans in Mulund, Mumbai & Nearby Areas" />
-    <meta name="twitter:description" content="Home loan guidance, loan against property, mutual fund advisory, and health insurance solutions for Mulund, Mumbai, and nearby suburbs." />
-    <meta name="twitter:image" content="https://jupiterfastfinance.com/og-jupiter-fast-finance.jpg" />
-
-    <!-- Additional SEO -->
-    <meta name="keywords" content="home loan mulund, home loan mumbai, loan against property mulund, loan consultant mumbai, loans in mulund, loans in mumbai, mutual funds, health insurance, jupiter finance" />
-    <meta name="robots" content="index, follow" />
     <meta name="geo.region" content="IN-MH" />
     <meta name="geo.placename" content="Mulund, Mumbai" />
 
-    <!-- GitHub Pages SPA redirect handler -->
-    <script type="text/javascript">
-      (function(l) {
-        if (l.search[1] === '/' ) {
-          var decoded = l.search.slice(1).split('&').map(function(s) {
-            return s.replace(/~and~/g, '&')
-          }).join('?');
-          window.history.replaceState(null, null, l.pathname.slice(0, -1) + decoded + l.hash);
-        }
-      }(window.location))
-    </script>
+    <noscript><style>#root [style*="opacity:0"] { opacity: 1 !important; transform: none !important; }</style></noscript>
+    <!--ssr-head-->
     <script type="module" src="/src/main.tsx"></script>
   </head>
 
@@ -79,7 +49,7 @@
       <img height="1" width="1" style="display:none"
         src="https://www.facebook.com/tr?id=2108956133035122&ev=PageView&noscript=1" />
     </noscript>
-    <div id="root"></div>
+    <div id="root"><!--ssr-body--></div>
   </body>
 </html>
 

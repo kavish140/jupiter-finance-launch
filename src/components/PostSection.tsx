@@ -1,18 +1,9 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { postsQuery, type PostItem } from "@/lib/public-content";
 import { motion } from "framer-motion";
 import { CalendarDays, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-
-interface PostItem {
-  id: string;
-  slug: string;
-  title: string;
-  excerpt?: string;
-  content?: string;
-  category?: string;
-  publishedAt?: string;
-}
 
 const formatDate = (isoDate?: string) => {
   if (!isoDate) {
@@ -20,6 +11,7 @@ const formatDate = (isoDate?: string) => {
   }
 
   return new Date(isoDate).toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -39,7 +31,7 @@ const cardVariants = {
   visible: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.5, ease: "easeOut" },
+    transition: { duration: 0.5, ease: "easeOut" as const },
   },
 };
 
@@ -88,29 +80,9 @@ const PostCard = ({ post }: { post: PostItem }) => {
 };
 
 const PostSection = () => {
-  const [allPosts, setAllPosts] = useState<PostItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: allPosts = [], isPending: loading } = useQuery(postsQuery(6));
   // Show 3 on mobile initially, all 6 on desktop
   const [showAll, setShowAll] = useState(false);
-
-  useEffect(() => {
-    const fetchPosts = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("posts")
-          .select("*")
-          .order("publishedAt", { ascending: false })
-          .limit(6);
-        if (error) throw error;
-        setAllPosts(data || []);
-      } catch (error) {
-        console.error("Error fetching posts:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPosts();
-  }, []);
 
   if (loading) {
     return (

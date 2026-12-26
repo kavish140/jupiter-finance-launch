@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { useParams, Link, Navigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { CalendarDays, ArrowLeft, Phone, MessageCircle } from "lucide-react";
@@ -6,21 +5,14 @@ import Footer from "@/components/Footer";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import MobileStickyCTA from "@/components/MobileStickyCTA";
 import SeoMeta from "@/components/SeoMeta";
-import { supabase } from "@/lib/supabase";
+import { useQuery } from "@tanstack/react-query";
+import { articleQuery, scriptJson } from "@/lib/public-content";
 
-interface PostItem {
-  id: string;
-  slug: string;
-  title: string;
-  excerpt?: string;
-  body?: string;
-  category?: string;
-  publishedAt?: string;
-}
 
 const formatDate = (isoDate?: string) => {
   if (!isoDate) return "Recent";
   return new Date(isoDate).toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
     day: "2-digit",
     month: "long",
     year: "numeric",
@@ -30,6 +22,7 @@ const formatDate = (isoDate?: string) => {
 // Simple markdown-to-HTML renderer (no external deps)
 const renderBody = (body: string): string => {
   return body
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     // H2
     .replace(/^## (.+)$/gm, '<h2 class="text-xl md:text-2xl font-display font-bold text-foreground mt-8 mb-3">$1</h2>')
     // H3
@@ -81,52 +74,8 @@ const CategoryBadge = ({ category }: { category?: string }) => {
 
 const BlogPost = () => {
   const { slug } = useParams<{ slug: string }>();
-  const [post, setPost] = useState<PostItem | null>(null);
-  const [related, setRelated] = useState<PostItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    const fetchPost = async () => {
-      setLoading(true);
-      setError(false);
-      try {
-        const { data: postData, error: postError } = await supabase
-          .from("posts")
-          .select("*")
-          .eq("slug", slug)
-          .single();
-
-        if (postError || !postData) {
-          setError(true);
-          return;
-        }
-
-        setPost(postData);
-
-        // Fetch related posts (same category, excluding current)
-        if (postData.category) {
-          const { data: relatedData } = await supabase
-            .from("posts")
-            .select("*")
-            .eq("category", postData.category)
-            .neq("slug", slug)
-            .limit(3);
-            
-          setRelated(relatedData || []);
-        }
-      } catch (err) {
-        console.error("Error fetching post:", err);
-        setError(true);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (slug) {
-      fetchPost();
-    }
-  }, [slug]);
+  const { data, isPending: loading, isError: error } = useQuery(articleQuery(slug ?? ""));
+  const { post, related = [] } = data ?? {};
 
   if (loading) {
     return (
@@ -156,7 +105,7 @@ const BlogPost = () => {
       />
 
       {/* JSON-LD Article Schema */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: scriptJson({
         "@context": "https://schema.org",
         "@type": "Article",
         headline: post.title,

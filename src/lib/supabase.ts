@@ -10,6 +10,7 @@ if (rawUrl && !rawUrl.startsWith('http')) {
 }
 
 const supabaseUrl = rawUrl;
+export const hasPublicDatabase = Boolean(supabaseUrl && rawKey);
 const supabaseKey = rawKey;
 
 if (!supabaseUrl || !supabaseKey) {
@@ -20,7 +21,9 @@ if (!supabaseUrl || !supabaseKey) {
 let client;
 try {
   if (supabaseUrl && supabaseKey) {
-    client = createClient(supabaseUrl, supabaseKey);
+    client = createClient(supabaseUrl, supabaseKey, import.meta.env.SSR ? {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    } : undefined);
   } else {
     client = createClient('https://placeholder.supabase.co', 'placeholder');
   }

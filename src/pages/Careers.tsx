@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import SeoMeta from "@/components/SeoMeta";
-import { Briefcase, IndianRupee, Heart, Landmark, Send, ChevronRight, User, Calendar, Phone, Mail, GraduationCap, MapPin, History, Sparkles, TrendingUp } from "lucide-react";
+import { IndianRupee, Heart, Landmark, ChevronRight, User, Calendar, Phone, Mail, GraduationCap, MapPin, History, Sparkles, TrendingUp } from "lucide-react";
 import { motion } from "framer-motion";
 
 const careersSchema = z.object({

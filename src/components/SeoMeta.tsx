@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { PreviewContext } from "@/lib/preview";
 import { Helmet } from "react-helmet-async";
 
 interface SeoMetaProps {
@@ -19,6 +21,7 @@ const SeoMeta = ({
   ogType = "website",
   ogImage = "/og-jupiter-fast-finance.jpg",
 }: SeoMetaProps) => {
+  const preview = useContext(PreviewContext);
   const resolvedOgImage = new URL(ogImage, canonicalUrl).toString();
 
   return (
@@ -26,7 +29,7 @@ const SeoMeta = ({
       <title>{title}</title>
       <meta name="description" content={description} />
       {keywords && <meta name="keywords" content={keywords} />}
-      <meta name="robots" content={robots} />
+      <meta name="robots" content={preview ? "noindex,nofollow" : robots} />
       <meta name="author" content="Jupiter Finance" />
       <meta name="publisher" content="Jupiter Finance" />
 

@@ -2,15 +2,10 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ShieldCheck, Lock, UploadCloud, Trash2, Newspaper, Briefcase, Video, CheckCircle, XCircle } from "lucide-react";
 import SeoMeta from "@/components/SeoMeta";
-import { supabase } from "@/lib/supabase";
+import { adminAuth, adminCall, signOutAdmin } from "@/lib/admin";
+import { hasPublicDatabase } from "@/lib/supabase";
 
 type Status = { type: "idle" | "success" | "error"; message: string };
-
-const ADMIN_SESSION_KEY = "jff_admin_unlocked";
-const ADMIN_PAGE_PASSWORD =
-  import.meta.env.VITE_ADMIN_PAGE_PASSWORD?.trim() ??
-  import.meta.env.VITE_ADMIN_CREDENTIALS?.trim() ??
-  "";
 
 interface VideoItem {
   videoId: string;
@@ -46,6 +41,143 @@ interface JobApplication {
 }
 
 const Admin = () => {
+  const [email, setEmail] = useState("");
+  const [unlockPassword, setUnlockPassword] = useState("");
+  const [unlockError, setUnlockError] = useState("");
+  const [userId, setUserId] = useState("");
+  const [busy, setBusy] = useState(true);
+
+  useEffect(() => {
+    if (!hasPublicDatabase) {
+      setUnlockError("Administrator sign-in is unavailable.");
+      return;
+    }
+    let generation = 0;
+    const deny = () => {
+      generation++;
+      setUserId("");
+      setUnlockError("Administrator access required.");
+      setBusy(false);
+      void signOutAdmin().catch(() => {});
+    };
+    window.addEventListener("admin-access-denied", deny);
+    const { data } = adminAuth().onAuthStateChange((_event, session) => {
+      const check = ++generation;
+      if (!session) {
+        setUserId("");
+        setBusy(false);
+        return;
+      }
+      // Do not await another Auth call inside Supabase's session callback.
+      void adminCall<string>({ action: "session" }, session.access_token).then(id => {
+        if (check !== generation) return;
+        setUserId(id);
+        setBusy(false);
+        setUnlockError("");
+      }).catch(() => {
+        if (check === generation) deny();
+      });
+    });
+    return () => {
+      generation++;
+      data.subscription.unsubscribe();
+      window.removeEventListener("admin-access-denied", deny);
+    };
+  }, []);
+
+  const handleUnlock = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setUnlockError("");
+    try {
+      const { error } = await adminAuth().signInWithPassword({ email: email.trim(), password: unlockPassword });
+      if (error) throw error;
+    } catch {
+      setUnlockError("Sign-in failed. Check your email and password and try again.");
+      setBusy(false);
+    } finally {
+      setUnlockPassword("");
+    }
+  };
+
+  const handleLock = async () => {
+    setUserId("");
+    setBusy(true);
+    try {
+      await signOutAdmin();
+    } finally {
+      window.location.replace("/admin");
+    }
+  };
+
+  if (userId) return <Dashboard key={userId} handleLock={handleLock} />;
+
+  return (
+    <div className="min-h-screen bg-background text-foreground py-12 px-4">
+      <SeoMeta
+        title="Admin | Jupiter Finance"
+        description="Private admin panel for Jupiter Finance"
+        keywords="admin"
+        canonicalUrl="https://jupiterfastfinance.com/admin"
+        robots="noindex,nofollow"
+      />
+      <div className="max-w-xl mx-auto">
+        <div className="mb-8 text-center">
+          <Link to="/" className="text-sm font-semibold text-gold hover:text-primary transition-colors">
+            Back to Home
+          </Link>
+          <h1 className="mt-3 text-3xl md:text-5xl font-display font-bold">Owner Content Admin</h1>
+          <p className="mt-3 text-muted-foreground">Sign in with your authorized Jupiter Finance account.</p>
+        </div>
+
+        <form method="post" onSubmit={handleUnlock} className="rounded-2xl border border-border bg-card shadow-card p-6 md:p-8 space-y-5">
+          <div className="space-y-2">
+            <label htmlFor="admin-email" className="text-sm font-semibold">Email address</label>
+            <input id="admin-email" type="email" required autoComplete="username"
+              className="w-full px-4 py-3 rounded-lg border border-input bg-background focus-visible:ring-2 focus-visible:ring-gold"
+              value={email} onChange={e => setEmail(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="unlock-password" className="text-sm font-semibold flex items-center gap-2">
+              <Lock className="w-4 h-4 text-gold" />
+              Admin Password
+            </label>
+            <input
+              id="unlock-password"
+              type="password" required
+              value={unlockPassword}
+              onChange={(e) => {
+                setUnlockPassword(e.target.value);
+                if (unlockError) {
+                  setUnlockError("");
+                }
+              }}
+              placeholder="Enter admin password"
+              className="w-full px-4 py-3 rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-gold"
+              autoComplete="current-password"
+            />
+          </div>
+
+          {unlockError && (
+            <p role="alert" className="text-sm rounded-lg p-3 border border-destructive/40 bg-destructive/10 text-foreground">
+              {unlockError}
+            </p>
+          )}
+
+          <button
+            type="submit" disabled={busy}
+            className="w-full gradient-gold text-accent-foreground font-semibold py-3 rounded-lg flex items-center justify-center gap-2"
+          >
+            <ShieldCheck className="w-5 h-5" />
+            {busy ? "Checking access…" : "Sign in"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
   const [videoUrl, setVideoUrl] = useState("");
   const [videoTitle, setVideoTitle] = useState("");
   const [postTitle, setPostTitle] = useState("");
@@ -54,11 +186,6 @@ const Admin = () => {
   const [postExcerpt, setPostExcerpt] = useState("");
   const [postContent, setPostContent] = useState("");
   const [postCategory, setPostCategory] = useState("General");
-  
-  const [unlockPassword, setUnlockPassword] = useState("");
-  const [unlockError, setUnlockError] = useState("");
-  const [isUnlocked, setIsUnlocked] = useState(false);
-  const [sessionReady, setSessionReady] = useState(false);
   
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<Status>({ type: "idle", message: "" });
@@ -74,35 +201,16 @@ const Admin = () => {
   const [jobFilter, setJobFilter] = useState<"pending" | "hired" | "rejected">("pending");
 
   useEffect(() => {
-    setIsUnlocked(window.sessionStorage.getItem(ADMIN_SESSION_KEY) === "true");
-    setSessionReady(true);
+    void fetchJobApplications();
+    void fetchContent();
   }, []);
-
-  useEffect(() => {
-    if (!sessionReady) return;
-
-    if (isUnlocked) {
-      window.sessionStorage.setItem(ADMIN_SESSION_KEY, "true");
-      fetchJobApplications();
-      fetchContent();
-      return;
-    }
-
-    window.sessionStorage.removeItem(ADMIN_SESSION_KEY);
-  }, [isUnlocked, sessionReady]);
 
   const fetchJobApplications = async () => {
     setIsLoadingJobs(true);
     try {
-      const { data, error } = await supabase
-        .from("job_applications")
-        .select("*")
-        .order("created_at", { ascending: false });
-      
-      if (error) throw error;
-      setJobApplications(data || []);
+      setJobApplications(await adminCall<JobApplication[]>({ action: "jobs" }));
     } catch (err) {
-      console.error("Error fetching job applications:", err);
+      setStatus({ type: "error", message: "Admin request failed. Please try again." });
     } finally {
       setIsLoadingJobs(false);
     }
@@ -111,18 +219,14 @@ const Admin = () => {
   const fetchContent = async () => {
     setIsLoadingContent(true);
     try {
-      const [videosRes, postsRes] = await Promise.all([
-        supabase.from("videos").select("*").order("publishedAt", { ascending: false }),
-        supabase.from("posts").select("*").order("publishedAt", { ascending: false })
+      const [videos, posts] = await Promise.all([
+        adminCall<VideoItem[]>({ action: "videos" }),
+        adminCall<PostItem[]>({ action: "posts" }),
       ]);
-      
-      if (videosRes.error) throw videosRes.error;
-      if (postsRes.error) throw postsRes.error;
-      
-      setCurrentVideos(videosRes.data || []);
-      setCurrentPosts(postsRes.data || []);
+      setCurrentVideos(videos);
+      setCurrentPosts(posts);
     } catch (err) {
-      console.error("Error fetching content:", err);
+      setStatus({ type: "error", message: "Admin request failed. Please try again." });
     } finally {
       setIsLoadingContent(false);
     }
@@ -130,40 +234,11 @@ const Admin = () => {
 
   const handleUpdateJobStatus = async (appId: string, newStatus: "hired" | "rejected" | "pending") => {
     try {
-      const { error } = await supabase.from("job_applications").update({ status: newStatus }).eq("id", appId);
-      if (error) throw error;
+      await adminCall({ action: "status", id: String(appId), status: newStatus });
       fetchJobApplications();
     } catch (err) {
-      console.error("Error updating job status:", err);
+      setStatus({ type: "error", message: "Admin request failed. Please try again." });
     }
-  };
-
-  const handleUnlock = (e: FormEvent) => {
-    e.preventDefault();
-    const enteredPassword = unlockPassword.trim();
-    if (!enteredPassword) {
-      setUnlockError("Enter admin password.");
-      return;
-    }
-    if (!ADMIN_PAGE_PASSWORD) {
-      setUnlockError("");
-      setIsUnlocked(true);
-      setUnlockPassword("");
-      return;
-    }
-    if (enteredPassword !== ADMIN_PAGE_PASSWORD) {
-      setUnlockError("Incorrect admin password.");
-      return;
-    }
-    setUnlockError("");
-    setIsUnlocked(true);
-    setUnlockPassword("");
-  };
-
-  const handleLock = () => {
-    setIsUnlocked(false);
-    setUnlockPassword("");
-    setStatus({ type: "idle", message: "" });
   };
 
   const handleAddVideo = async (e: FormEvent) => {
@@ -190,16 +265,14 @@ const Admin = () => {
         throw new Error("Could not extract YouTube video ID from URL.");
       }
 
-      const { error } = await supabase.from("videos").insert([{
+      await adminCall({ action: "addVideo", video: {
         videoId,
         title: videoTitle.trim() || `YouTube Video: ${videoId}`,
         description: "New Video",
         publishedAt: new Date().toISOString(),
         thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
         url: videoUrl.trim()
-      }]);
-
-      if (error) throw error;
+      } });
 
       setStatus({ type: "success", message: "Video successfully added." });
       setVideoUrl("");
@@ -233,7 +306,7 @@ const Admin = () => {
         .replace(/(^-|-$)+/g, '');
       const slug = postSlug.trim() || autoSlug;
 
-      const { error } = await supabase.from("posts").insert([{
+      await adminCall({ action: "addPost", post: {
         id: slug,
         slug: slug,
         title: postTitle.trim(),
@@ -241,9 +314,7 @@ const Admin = () => {
         body: postContent.trim(),
         category: postCategory.trim() || "General",
         publishedAt: new Date().toISOString(),
-      }]);
-
-      if (error) throw error;
+      } });
 
       setStatus({ type: "success", message: "Post successfully added." });
       setPostTitle("");
@@ -268,8 +339,7 @@ const Admin = () => {
     setStatus({ type: "idle", message: "" });
 
     try {
-      const { error } = await supabase.from("videos").delete().eq("videoId", videoId);
-      if (error) throw error;
+      await adminCall({ action: "removeVideo", id: videoId });
       
       setStatus({ type: "success", message: "Video removed." });
       fetchContent(); 
@@ -288,8 +358,7 @@ const Admin = () => {
     setStatus({ type: "idle", message: "" });
 
     try {
-      const { error } = await supabase.from("posts").delete().eq("id", postId);
-      if (error) throw error;
+      await adminCall({ action: "removePost", id: String(postId) });
       
       setStatus({ type: "success", message: "Post removed." });
       fetchContent(); 
@@ -302,66 +371,6 @@ const Admin = () => {
       setLoading(false);
     }
   };
-
-  if (!isUnlocked) {
-    return (
-      <div className="min-h-screen bg-background text-foreground py-12 px-4">
-        <SeoMeta
-          title="Admin | Jupiter Finance"
-          description="Private admin panel for Jupiter Finance"
-          keywords="admin"
-          canonicalUrl="https://jupiterfastfinance.com/admin"
-          robots="noindex,nofollow"
-        />
-        <div className="max-w-xl mx-auto">
-          <div className="mb-8 text-center">
-            <Link to="/" className="text-sm font-semibold text-gold hover:text-primary transition-colors">
-              Back to Home
-            </Link>
-            <h1 className="mt-3 text-3xl md:text-5xl font-display font-bold">Owner Content Admin</h1>
-            <p className="mt-3 text-muted-foreground">Enter the admin password to unlock this page.</p>
-          </div>
-
-          <form onSubmit={handleUnlock} className="rounded-2xl border border-border bg-card shadow-card p-6 md:p-8 space-y-5">
-            <div className="space-y-2">
-              <label htmlFor="unlock-password" className="text-sm font-semibold flex items-center gap-2">
-                <Lock className="w-4 h-4 text-gold" />
-                Admin Password
-              </label>
-              <input
-                id="unlock-password"
-                type="password"
-                value={unlockPassword}
-                onChange={(e) => {
-                  setUnlockPassword(e.target.value);
-                  if (unlockError) {
-                    setUnlockError("");
-                  }
-                }}
-                placeholder="Enter admin password"
-                className="w-full px-4 py-3 rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-gold"
-                autoComplete="current-password"
-              />
-            </div>
-
-            {unlockError && (
-              <p className="text-sm rounded-lg p-3 border border-destructive/40 bg-destructive/10 text-foreground">
-                {unlockError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              className="w-full gradient-gold text-accent-foreground font-semibold py-3 rounded-lg flex items-center justify-center gap-2"
-            >
-              <ShieldCheck className="w-5 h-5" />
-              Unlock Admin
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
 
   const filteredJobs = jobApplications.filter(app => app.status === jobFilter);
 
@@ -416,7 +425,7 @@ const Admin = () => {
             className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-border text-sm text-foreground hover:bg-muted transition-colors"
           >
             <Lock className="w-4 h-4" />
-            Lock Admin
+            Sign out
           </button>
         </div>
       </aside>

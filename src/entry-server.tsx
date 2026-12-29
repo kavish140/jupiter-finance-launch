@@ -1,3 +1,5 @@
+import { adminRequest } from "./admin-server";
+import { isPreview, PreviewContext } from "./lib/preview";
 import { renderToReadableStream } from "react-dom/server";
 import { StaticRouter } from "react-router-dom/server";
 import { matchPath } from "react-router-dom";
@@ -58,7 +60,9 @@ async function render(url: URL) {
   const stream = await renderToReadableStream(
     <HelmetProvider context={context}>
       <StaticRouter location={url.pathname + url.search}>
-        <App client={client} />
+        <PreviewContext.Provider value={isPreview(url.hostname)}>
+          <App client={client} />
+        </PreviewContext.Provider>
       </StaticRouter>
     </HelmetProvider>
   );
@@ -81,7 +85,17 @@ async function render(url: URL) {
 
 export default {
   async fetch(request: Request, env: Env) {
+    const response = await route(request, env);
+    if (!isPreview(new URL(request.url).hostname)) return response;
+    const preview = new Response(response.body, response);
+    preview.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return preview;
+  },
+};
+
+async function route(request: Request, env: Env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/admin") return adminRequest(request);
     if (url.pathname.startsWith("/assets/") ||
         /\.(png|jpg|svg|ico|txt|woff2?)$/i.test(url.pathname)) return env.ASSETS.fetch(request);
     if (!["GET", "HEAD"].includes(request.method)) {
@@ -96,5 +110,4 @@ export default {
         status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "60" },
       });
     }
-  },
-};
+}

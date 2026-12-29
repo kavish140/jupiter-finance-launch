@@ -2,13 +2,6 @@
 
 import type { DetailedHTMLProps, HTMLAttributes } from "react";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-interface ImportMetaEnv {
-	readonly VITE_ADMIN_PAGE_PASSWORD?: string;
-	readonly VITE_ADMIN_CREDENTIALS?: string;
-}
-
-
 declare global {
 	namespace JSX {
 		interface IntrinsicElements {

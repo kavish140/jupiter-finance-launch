@@ -15,7 +15,13 @@ Keep the website's existing **public build settings** in the build environment o
 
 Do not put server keys or real passwords into Vite variables. Public values are compiled into the browser. No database migration or change to Supabase permissions is part of this branch.
 
-The admin page renders locked with a private, no-store response. The existing browser session is restored after hydration. The inherited password check and sessionStorage flag are client-side UI controls. In the existing implementation, if no UI password is configured, any nonempty entry unlocks the page. Review actual Supabase access policies before production rollout. The Worker never reads applicant records or serializes admin data.
+## Administrator access
+
+Use the Pages emulator or preview for /admin. The Vite-only server does not provide /api/admin. Sign in with a confirmed Supabase Auth email and password. An authorized project administrator must grant the approved account the boolean `jupiter_admin: true` in **app_metadata** using the Supabase Admin API in a trusted environment. Preserve other metadata. Never grant access through user_metadata. Sign in again after role changes.
+
+SSR always renders the locked page. The browser restores the Auth session from tab session storage after hydration. The Worker checks the token with Auth and verifies the role on every admin request. It forwards only the signed-in user's token to the database. Admin responses are private and uncached.
+
+Before production, verify RLS and grants directly in Jupiter. Public visitors need published content reads and application submission only. Restrict applicant reads, status updates and content mutations to authorized administrators. The Worker cannot enforce policies for clients calling Supabase directly. Confirm the approved user can sign in, reload, access each tab and sign out on preview.
 
 ## Local verification
 
@@ -25,6 +31,8 @@ The admin page renders locked with a private, no-store response. The existing br
 4. Stop the preview. Rebuild with real public build settings before publishing. Never deploy the fixture build.
 
 ## Branch preview
+
+Branch aliases and deployment hashes under *.jupiterfastfinance.pages.dev receive noindex, nofollow via the Worker and HTML metadata. The production domain and bare Pages hostname keep the existing route directives. Preview URLs remain publicly accessible.
 
 Build from the repository root with `npm run build`. The publish directory is `dist`. For the existing direct-upload Pages project, a preview can be uploaded with `npx wrangler@4 pages deploy dist --project-name jupiterfastfinance --branch ssr` after verifying the project production branch is still `main`. GitHub Pages cannot execute this Worker. Do not publish this output through the legacy static deployment workflow. Keep the production branch and domain unchanged until a separate cutover.
 

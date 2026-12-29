@@ -9,9 +9,9 @@ if (rawUrl && !rawUrl.startsWith('http')) {
   rawUrl = 'https://' + rawUrl;
 }
 
-const supabaseUrl = rawUrl;
+export const supabaseUrl = rawUrl;
 export const hasPublicDatabase = Boolean(supabaseUrl && rawKey);
-const supabaseKey = rawKey;
+export const supabaseKey = rawKey;
 
 if (!supabaseUrl || !supabaseKey) {
   console.warn('Supabase credentials are not provided in environment variables.');

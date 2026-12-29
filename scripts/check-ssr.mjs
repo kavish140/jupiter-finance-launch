@@ -11,8 +11,31 @@ const article = {
   body: "## A test heading\nReal article body\n</script><script>alert(1)</script>",
 };
 let reads = 0;
-const server = createServer((req, res) => {
+let adminReads = 0;
+const admin = { id: "fixture-admin", email_confirmed_at: article.publishedAt, app_metadata: { jupiter_admin: true } };
+const member = { ...admin, id: "fixture-member", app_metadata: {}, user_metadata: { jupiter_admin: true } };
+const server = createServer(async (req, res) => {
   const url = new URL(req.url, database);
+  if (url.pathname.startsWith("/auth/v1/")) {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Headers", "*");
+    res.setHeader("Content-Type", "application/json");
+    if (req.method === "OPTIONS" || url.pathname.endsWith("/logout")) return res.end("{}");
+    if (url.pathname.endsWith("/token")) {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const user = JSON.parse(body).email === "owner@example.test" ? admin : member;
+      return res.end(JSON.stringify({ user, access_token: user.id, token_type: "bearer", expires_in: 3600, refresh_token: "fixture" }));
+    }
+    if (req.headers.authorization === "Bearer " + admin.id) return res.end(JSON.stringify(admin));
+    if (req.headers.authorization === "Bearer " + member.id) return res.end(JSON.stringify(member));
+    res.statusCode = 401;
+    return res.end("{}");
+  }
+  if (url.pathname.endsWith("/job_applications")) {
+    assert.equal(req.headers.authorization, "Bearer " + admin.id);
+    adminReads++;
+  }
   const slug = url.searchParams.get("slug");
   const data = url.pathname === "/rest/v1/posts"
     ? (!slug || slug === "eq.sample" ? [article] : [])
@@ -54,6 +77,13 @@ try {
   await get("/blog/absent",302);
   assert.equal((await get("/home_loan?src=test",301)).headers.get("location"),origin+"/home-loan?src=test");
   await get("/robots.txt");
+  for (const [token, status] of [["",401],["invalid",401],[member.id,403],[admin.id,200]]) {
+    const r = await fetch(origin + "/api/admin", {
+      method:"POST", headers:token ? {Authorization:"Bearer " + token} : {},
+      body: JSON.stringify({action:"session"})
+    });
+    assert.equal(r.status,status);
+  }
   console.log("SSR, metadata, dynamic sitemap, redirects and error routes passed");
   browser = await puppeteer.launch({headless:true});
   const page = await browser.newPage();
@@ -89,6 +119,16 @@ try {
       assert.equal(sent,2);
     }
     if (path === "/admin") {
+      await page.evaluate(() => sessionStorage.setItem("jff_admin_unlocked", "true"));
+      await page.reload({waitUntil:"networkidle2"});
+      await page.waitForSelector("#admin-email");
+      await page.type("#admin-email","member@example.test");
+      await page.type("#unlock-password","local-test");
+      await page.click("button[type=submit]");
+      await page.waitForSelector('[role="alert"]');
+      assert.equal(adminReads,0);
+      await page.reload({waitUntil:"networkidle2"});
+      await page.type("#admin-email","owner@example.test");
       await page.type("#unlock-password","local-test");
       await page.click("button[type=submit]");
       await page.waitForSelector("aside button");
@@ -96,8 +136,11 @@ try {
       await page.waitForSelector("aside button");
       await page.click("aside nav button:nth-child(2)");
       await page.waitForSelector("#post-slug");
+      assert.ok(adminReads > 0);
       await page.click("aside > div:last-child button");
-      await page.waitForSelector("#unlock-password");
+      await page.waitForSelector("#admin-email");
+      await page.reload({waitUntil:"networkidle2"});
+      await page.waitForSelector("#admin-email");
     }
   }
   assert.deepEqual(failures,[]);

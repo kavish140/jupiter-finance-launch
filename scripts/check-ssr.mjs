@@ -12,6 +12,7 @@ const article = {
 };
 let reads = 0;
 let adminReads = 0;
+let failVideos = false;
 const admin = { id: "fixture-admin", email_confirmed_at: article.publishedAt, app_metadata: { jupiter_admin: true } };
 const member = { ...admin, id: "fixture-member", app_metadata: {}, user_metadata: { jupiter_admin: true } };
 const server = createServer(async (req, res) => {
@@ -36,6 +37,13 @@ const server = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, "Bearer " + admin.id);
     adminReads++;
   }
+  if (url.pathname.endsWith("/videos") && failVideos) {
+    res.statusCode = 403;
+    return res.end('{"message":"Fixture permission error"}');
+  }
+  // Simulate public content policies scoped to the anonymous role.
+  if (["/rest/v1/posts", "/rest/v1/videos"].includes(url.pathname) &&
+      req.headers.authorization === "Bearer " + admin.id) return res.end("[]");
   const slug = url.searchParams.get("slug");
   const data = url.pathname === "/rest/v1/posts"
     ? (!slug || slug === "eq.sample" ? [article] : [])
@@ -132,11 +140,22 @@ try {
       await page.type("#unlock-password","local-test");
       await page.click("button[type=submit]");
       await page.waitForSelector("aside button");
+      failVideos = true;
       await page.reload({waitUntil:"networkidle2"});
       await page.waitForSelector("aside button");
       await page.click("aside nav button:nth-child(2)");
       await page.waitForSelector("#post-slug");
+      await page.waitForSelector("h4");
+      assert.equal(await page.$eval("h4", el => el.textContent), article.title);
+      await page.click("aside nav button:nth-child(3)");
+      await page.waitForSelector('[role="alert"] button');
+      failVideos = false;
+      await page.click('[role="alert"] button');
+      await page.waitForSelector("h4");
+      assert.equal(await page.$eval("h4", el => el.textContent), "Test video");
       assert.ok(adminReads > 0);
+      // Return to the sidebar after the retry moved the mobile viewport down.
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await page.click("aside > div:last-child button");
       await page.waitForSelector("#admin-email");
       await page.reload({waitUntil:"networkidle2"});

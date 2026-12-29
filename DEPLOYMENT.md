@@ -19,7 +19,7 @@ Do not put server keys or real passwords into Vite variables. Public values are 
 
 Use the Pages emulator or preview for /admin. The Vite-only server does not provide /api/admin. Sign in with a confirmed Supabase Auth email and password. An authorized project administrator must grant the approved account the boolean `jupiter_admin: true` in **app_metadata** using the Supabase Admin API in a trusted environment. Preserve other metadata. Never grant access through user_metadata. Sign in again after role changes.
 
-SSR always renders the locked page. The browser restores the Auth session from tab session storage after hydration. The Worker checks the token with Auth and verifies the role on every admin request. It forwards only the signed-in user's token to the database. Admin responses are private and uncached.
+SSR always renders the locked page. The browser restores the Auth session from tab session storage after hydration. The Worker checks the token with Auth and verifies the role on every admin request. The post and video lists show the public catalog using the site's anonymous read permissions. Private application reads and all changes use the signed-in user's token. Admin responses are private and uncached.
 
 Before production, verify RLS and grants directly in Jupiter. Public visitors need published content reads and application submission only. Restrict applicant reads, status updates and content mutations to authorized administrators. The Worker cannot enforce policies for clients calling Supabase directly. Confirm the approved user can sign in, reload, access each tab and sign out on preview.
 

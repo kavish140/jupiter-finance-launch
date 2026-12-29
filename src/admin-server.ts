@@ -46,13 +46,22 @@ export async function adminRequest(request: Request) {
     const input = parsed.data;
     if (input.action === "session") return reply(200, user.id);
 
-    // Request-scoped user token keeps all PostgREST operations subject to RLS.
+    // List the same public catalog as the site, even when the authenticated
+    // role sees fewer public rows. Never use this client for private data or writes.
+    if (input.action === "posts" || input.action === "videos") {
+      const fields = input.action === "posts"
+        ? "id,title,category,publishedAt"
+        : "videoId,title,thumbnailUrl";
+      const result = await supabase.from(input.action).select(fields)
+        .order("publishedAt", { ascending: false }).abortSignal(AbortSignal.timeout(6000));
+      return result.error ? reply(502) : reply(200, result.data);
+    }
+
+    // Private reads and all mutations use the caller's token and RLS.
     const db = createClient(supabaseUrl, supabaseKey, { accessToken: async () => token });
     const result = await (() => {
       switch (input.action) {
         case "jobs": return db.from("job_applications").select("*").order("created_at", { ascending: false });
-        case "posts": return db.from("posts").select("*").order("publishedAt", { ascending: false });
-        case "videos": return db.from("videos").select("*").order("publishedAt", { ascending: false });
         case "status": return db.from("job_applications").update({ status: input.status }).eq("id", input.id).select("id").single();
         case "removePost": return db.from("posts").delete().eq("id", input.id).select("id").single();
         case "removeVideo": return db.from("videos").delete().eq("videoId", input.id).select("videoId").single();

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ShieldCheck, Lock, UploadCloud, Trash2, Newspaper, Briefcase, Video, CheckCircle, XCircle } from "lucide-react";
 import SeoMeta from "@/components/SeoMeta";
@@ -10,20 +10,14 @@ type Status = { type: "idle" | "success" | "error"; message: string };
 interface VideoItem {
   videoId: string;
   title: string;
-  description: string;
-  publishedAt: string;
   thumbnailUrl: string;
-  url: string;
 }
 
 interface PostItem {
   id: string;
-  slug: string;
   title: string;
-  excerpt: string;
   category?: string;
   publishedAt: string;
-  body: string;
 }
 
 interface JobApplication {
@@ -177,6 +171,35 @@ const Admin = () => {
   );
 };
 
+function useAdminList<T>(action: "posts" | "videos" | "jobs") {
+  const [items, setItems] = useState<T[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion(v => v + 1), []);
+  useEffect(() => {
+    let active = true;
+    setState("loading");
+    void adminCall<T[]>({ action }).then(rows => {
+      if (!active) return;
+      setItems(rows);
+      setState("ready");
+    }).catch(() => {
+      if (active) setState("error");
+    });
+    return () => { active = false; };
+  }, [action, version]);
+  return { items, state, reload };
+}
+
+function ListError({ name, retry }: { name: string; retry: () => void }) {
+  return (
+    <div role="alert" className="py-6 text-center">
+      Could not load {name}.
+      <button type="button" className="ml-2 px-4 py-3 underline" onClick={retry}>Try again</button>
+    </div>
+  );
+}
+
 const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
   const [videoUrl, setVideoUrl] = useState("");
   const [videoTitle, setVideoTitle] = useState("");
@@ -190,52 +213,17 @@ const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<Status>({ type: "idle", message: "" });
   
-  const [jobApplications, setJobApplications] = useState<JobApplication[]>([]);
-  const [isLoadingJobs, setIsLoadingJobs] = useState(false);
-  
-  const [currentVideos, setCurrentVideos] = useState<VideoItem[]>([]);
-  const [currentPosts, setCurrentPosts] = useState<PostItem[]>([]);
-  const [isLoadingContent, setIsLoadingContent] = useState(false);
+  const jobs = useAdminList<JobApplication>("jobs");
+  const videos = useAdminList<VideoItem>("videos");
+  const posts = useAdminList<PostItem>("posts");
 
   const [activeTab, setActiveTab] = useState<"videos" | "posts" | "jobs">("jobs");
   const [jobFilter, setJobFilter] = useState<"pending" | "hired" | "rejected">("pending");
 
-  useEffect(() => {
-    void fetchJobApplications();
-    void fetchContent();
-  }, []);
-
-  const fetchJobApplications = async () => {
-    setIsLoadingJobs(true);
-    try {
-      setJobApplications(await adminCall<JobApplication[]>({ action: "jobs" }));
-    } catch (err) {
-      setStatus({ type: "error", message: "Admin request failed. Please try again." });
-    } finally {
-      setIsLoadingJobs(false);
-    }
-  };
-
-  const fetchContent = async () => {
-    setIsLoadingContent(true);
-    try {
-      const [videos, posts] = await Promise.all([
-        adminCall<VideoItem[]>({ action: "videos" }),
-        adminCall<PostItem[]>({ action: "posts" }),
-      ]);
-      setCurrentVideos(videos);
-      setCurrentPosts(posts);
-    } catch (err) {
-      setStatus({ type: "error", message: "Admin request failed. Please try again." });
-    } finally {
-      setIsLoadingContent(false);
-    }
-  };
-
   const handleUpdateJobStatus = async (appId: string, newStatus: "hired" | "rejected" | "pending") => {
     try {
       await adminCall({ action: "status", id: String(appId), status: newStatus });
-      fetchJobApplications();
+      jobs.reload();
     } catch (err) {
       setStatus({ type: "error", message: "Admin request failed. Please try again." });
     }
@@ -277,7 +265,7 @@ const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
       setStatus({ type: "success", message: "Video successfully added." });
       setVideoUrl("");
       setVideoTitle("");
-      fetchContent(); 
+      videos.reload();
     } catch (error) {
       setStatus({
         type: "error",
@@ -323,7 +311,7 @@ const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
       setPostExcerpt("");
       setPostContent("");
       setPostCategory("General");
-      fetchContent(); 
+      posts.reload();
     } catch (error) {
       setStatus({
         type: "error",
@@ -342,7 +330,7 @@ const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
       await adminCall({ action: "removeVideo", id: videoId });
       
       setStatus({ type: "success", message: "Video removed." });
-      fetchContent(); 
+      videos.reload();
     } catch (error) {
       setStatus({
         type: "error",
@@ -361,7 +349,7 @@ const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
       await adminCall({ action: "removePost", id: String(postId) });
       
       setStatus({ type: "success", message: "Post removed." });
-      fetchContent(); 
+      posts.reload();
     } catch (error) {
       setStatus({
         type: "error",
@@ -372,7 +360,7 @@ const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
     }
   };
 
-  const filteredJobs = jobApplications.filter(app => app.status === jobFilter);
+  const filteredJobs = jobs.items.filter(app => app.status === jobFilter);
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row">
@@ -477,7 +465,9 @@ const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
                     </tr>
                   </thead>
                   <tbody className="text-sm">
-                    {isLoadingJobs ? (
+                    {jobs.state === "error" ? (
+                      <tr><td colSpan={5}><ListError name="applications" retry={jobs.reload} /></td></tr>
+                    ) : jobs.state === "loading" ? (
                       <tr>
                         <td colSpan={5} className="py-12 text-center text-muted-foreground">
                           <div className="flex items-center justify-center gap-2">
@@ -689,16 +679,18 @@ const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
 
             <div className="bg-card border border-border rounded-2xl p-6 md:p-8 shadow-sm">
               <h3 className="text-lg font-semibold border-b border-border pb-3 mb-6">Manage Posts</h3>
-              {isLoadingContent ? (
+              {posts.state === "error" ? (
+                <ListError name="posts" retry={posts.reload} />
+              ) : posts.state === "loading" ? (
                 <div className="py-8 text-center text-muted-foreground flex items-center justify-center gap-2">
                   <div className="w-4 h-4 rounded-full border-2 border-primary border-t-transparent animate-spin" />
                   Loading posts...
                 </div>
-              ) : currentPosts.length === 0 ? (
+              ) : posts.items.length === 0 ? (
                 <div className="py-8 text-center text-muted-foreground">No posts published yet.</div>
               ) : (
                 <div className="space-y-3">
-                  {currentPosts.map((post) => (
+                  {posts.items.map((post) => (
                     <div key={post.id} className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-background rounded-xl px-5 py-4 border border-border group hover:border-gold/50 transition-colors">
                       <div>
                         <h4 className="font-semibold text-foreground text-lg leading-tight mb-1">{post.title}</h4>
@@ -769,16 +761,18 @@ const Dashboard = ({ handleLock }: { handleLock: () => void }) => {
 
             <div className="bg-card border border-border rounded-2xl p-6 md:p-8 shadow-sm">
               <h3 className="text-lg font-semibold border-b border-border pb-3 mb-6">Manage Videos</h3>
-              {isLoadingContent ? (
+              {videos.state === "error" ? (
+                <ListError name="videos" retry={videos.reload} />
+              ) : videos.state === "loading" ? (
                 <div className="py-8 text-center text-muted-foreground flex items-center justify-center gap-2">
                   <div className="w-4 h-4 rounded-full border-2 border-primary border-t-transparent animate-spin" />
                   Loading videos...
                 </div>
-              ) : currentVideos.length === 0 ? (
+              ) : videos.items.length === 0 ? (
                 <div className="py-8 text-center text-muted-foreground">No videos added yet.</div>
               ) : (
                 <div className="grid sm:grid-cols-2 gap-4">
-                  {currentVideos.map((video) => (
+                  {videos.items.map((video) => (
                     <div key={video.videoId} className="flex flex-col bg-background rounded-xl overflow-hidden border border-border group hover:border-gold/50 transition-colors">
                       <div className="relative aspect-video bg-muted">
                         <img src={video.thumbnailUrl} alt={video.title} className="w-full h-full object-cover" />
